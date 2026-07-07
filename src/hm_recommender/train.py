@@ -81,7 +81,7 @@ def train(config: dict) -> dict:
     for epoch in range(1, int(config["epochs"]) + 1):
         model.train()
         total_loss = 0.0
-        for customers, articles, labels in tqdm(loader, desc=f"epoch {epoch}", leave=False):
+        for customers, articles, labels in tqdm(loader, desc=f"epoch {epoch}", leave=True):
             customers = customers.to(device, non_blocking=True)
             articles = articles.to(device, non_blocking=True)
             labels = labels.to(device, non_blocking=True)
@@ -145,4 +145,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

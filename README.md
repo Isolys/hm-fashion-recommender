@@ -69,6 +69,19 @@ hm-fashion-recommender/
 
 ### Quick Start
 
+One-click training in VS Code:
+
+```text
+Terminal -> Run Task -> Train H&M Recommender (GPU)
+```
+
+PowerShell one-command training:
+
+```powershell
+cd E:\vs\script
+.\scripts\train-hm.ps1
+```
+
 From workspace root:
 
 ```powershell
@@ -206,6 +219,19 @@ https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations
 Архив с картинками необязателен. Он большой и не нужен для первой версии рекомендательной системы, потому что модель учится на истории покупок. Картинки можно добавить позже для visual similarity или multimodal recommender.
 
 ### Быстрый Запуск
+
+Запуск одной кнопкой в VS Code:
+
+```text
+Terminal -> Run Task -> Train H&M Recommender (GPU)
+```
+
+Запуск одной командой из PowerShell:
+
+```powershell
+cd E:\vs\script
+.\scripts\train-hm.ps1
+```
 
 Из корня workspace:
 
