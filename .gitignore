@@ -1,0 +1,11 @@
+data/raw/*.csv
+data/raw/*.zip
+data/processed/*.parquet
+data/processed/*.csv
+models/*.pt
+reports/*.json
+reports/*.csv
+__pycache__/
+.pytest_cache/
+*.pyc
+

@@ -1,0 +1,15 @@
+data_dir: data/raw
+model_dir: models
+report_dir: reports
+min_customer_interactions: 2
+min_article_interactions: 1
+validation_days: 14
+embedding_dim: 32
+batch_size: 256
+epochs: 3
+learning_rate: 0.001
+negative_samples: 3
+top_k: 12
+seed: 42
+num_workers: 0
+
