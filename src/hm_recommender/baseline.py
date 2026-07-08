@@ -10,7 +10,7 @@ from hm_recommender.utils import load_config, save_json
 
 
 def evaluate_popularity(config: dict) -> dict:
-    catalog = load_catalog(config["data_dir"])
+    catalog = load_catalog(config["data_dir"], config.get("max_transactions"))
     interactions = filter_interactions(
         catalog.transactions,
         int(config["min_customer_interactions"]),
@@ -51,4 +51,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

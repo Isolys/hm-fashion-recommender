@@ -8,7 +8,7 @@ from hm_recommender.utils import load_config, save_json
 
 
 def run_eda(config: dict) -> dict:
-    catalog = load_catalog(config["data_dir"])
+    catalog = load_catalog(config["data_dir"], config.get("max_transactions"))
     tx = catalog.transactions
     articles = catalog.articles
     customers = catalog.customers
@@ -45,4 +45,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

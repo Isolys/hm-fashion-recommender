@@ -13,13 +13,17 @@ class Catalog:
     customers: pd.DataFrame
 
 
-def load_catalog(data_dir: str | Path) -> Catalog:
+def load_catalog(data_dir: str | Path, max_transactions: int | None = None) -> Catalog:
     data_dir = Path(data_dir)
-    transactions = pd.read_csv(data_dir / "transactions_train.csv", dtype={"article_id": str, "customer_id": str})
+    transactions = pd.read_csv(
+        data_dir / "transactions_train.csv",
+        dtype={"article_id": str, "customer_id": str, "price": "float32", "sales_channel_id": "int8"},
+        parse_dates=["t_dat"],
+        nrows=max_transactions,
+    )
     articles = pd.read_csv(data_dir / "articles.csv", dtype={"article_id": str})
     customers = pd.read_csv(data_dir / "customers.csv", dtype={"customer_id": str})
 
-    transactions["t_dat"] = pd.to_datetime(transactions["t_dat"])
     transactions["article_id"] = transactions["article_id"].str.zfill(10)
     articles["article_id"] = articles["article_id"].str.zfill(10)
     return Catalog(transactions=transactions, articles=articles, customers=customers)
@@ -63,4 +67,3 @@ def encode_interactions(
     encoded["customer_idx"] = encoded["customer_id"].map(customer_to_idx).astype("int64")
     encoded["article_idx"] = encoded["article_id"].map(article_to_idx).astype("int64")
     return encoded
-

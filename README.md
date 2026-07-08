@@ -60,6 +60,59 @@ score       -> dot(customer_embedding, article_embedding) + biases
 
 Training uses observed purchases as positive interactions and sampled non-purchased products as negatives. Validation is time-based to reduce leakage from future transactions.
 
+### Training Configuration
+
+Training parameters are stored in YAML configs:
+
+```text
+configs/smoke.yaml    # quick check, 3 epochs, 200k transactions, 1-day validation
+configs/default.yaml  # full dataset run, 5 epochs, larger batches
+```
+
+Important fields:
+
+```yaml
+epochs: 5              # how many full passes over the training interactions
+batch_size: 8192       # interactions per optimization step
+embedding_dim: 96      # vector size for customer and article embeddings
+negative_samples: 4    # sampled non-purchases per purchase
+top_k: 12              # recommendation list length for metrics
+eval_customer_limit: 5000
+max_transactions: null # optional row limit; smoke uses 200000 for fast checks
+```
+
+The active model is `TwoTowerRecommender` from `src/hm_recommender/model.py`.
+
+### Reading Model Quality
+
+Training prints one summary line per epoch:
+
+```text
+epoch=1 train_loss=... recall@12=... map@12=...
+```
+
+Metrics:
+
+- `train_loss` should generally decrease across epochs.
+- `Recall@12` measures how many actually purchased validation items appeared in the top-12 recommendations.
+- `MAP@12` rewards placing relevant items higher in the ranked list.
+- Compare the neural model with `reports/popularity_baseline.json`; the model should beat or meaningfully approach the popularity baseline depending on dataset size and training time.
+
+The final training report is saved to:
+
+```text
+reports/two_tower_metrics.json
+```
+
+It contains:
+
+- model name
+- configured epochs
+- best epoch
+- best Recall@K and MAP@K
+- train/validation interaction counts
+- per-epoch metric history
+
 ### Project Layout
 
 ```text
@@ -275,6 +328,59 @@ score       -> dot(customer_embedding, article_embedding) + biases
 ```
 
 Покупки считаются positive interactions, а некупленные товары сэмплируются как negative interactions. Валидация делается по времени, чтобы не использовать будущие покупки при обучении.
+
+### Конфигурация Обучения
+
+Параметры обучения лежат в YAML-конфигах:
+
+```text
+configs/smoke.yaml    # быстрый запуск, 3 эпохи, 200k транзакций, validation 1 день
+configs/default.yaml  # запуск на полном датасете, 5 эпох, большие batch-и
+```
+
+Главные параметры:
+
+```yaml
+epochs: 5              # сколько полных проходов по train interactions
+batch_size: 8192       # сколько interactions попадает в один optimization step
+embedding_dim: 96      # размер embedding-векторов клиентов и товаров
+negative_samples: 4    # сколько negative samples берется на одну покупку
+top_k: 12              # длина списка рекомендаций для метрик
+eval_customer_limit: 5000
+max_transactions: null # необязательный лимит строк; smoke использует 200000
+```
+
+Используемая модель: `TwoTowerRecommender` из `src/hm_recommender/model.py`.
+
+### Как Понимать Качество
+
+Во время обучения после каждой эпохи выводится строка:
+
+```text
+epoch=1 train_loss=... recall@12=... map@12=...
+```
+
+Как читать:
+
+- `train_loss` обычно должен снижаться от эпохи к эпохе.
+- `Recall@12` показывает, какая доля реально купленных validation-товаров попала в top-12 рекомендаций.
+- `MAP@12` учитывает не только попадание, но и позицию: чем выше релевантный товар, тем лучше.
+- Сравнивай neural model с `reports/popularity_baseline.json`; модель должна быть лучше baseline или хотя бы приближаться к нему на коротком обучении.
+
+Финальный отчет сохраняется сюда:
+
+```text
+reports/two_tower_metrics.json
+```
+
+В нем есть:
+
+- название модели
+- сколько эпох настроено
+- лучшая эпоха
+- лучший Recall@K и MAP@K
+- количество train/validation interactions
+- история метрик по эпохам
 
 ### Структура
 

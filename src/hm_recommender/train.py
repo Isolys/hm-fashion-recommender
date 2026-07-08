@@ -23,7 +23,6 @@ class InteractionDataset(Dataset):
         self.num_articles = num_articles
         self.negative_samples = negative_samples
         self.rng = np.random.default_rng(seed)
-        self.positive_pairs = set(zip(self.customers.tolist(), self.articles.tolist()))
 
     def __len__(self) -> int:
         return len(self.customers) * (1 + self.negative_samples)
@@ -37,17 +36,13 @@ class InteractionDataset(Dataset):
             label = 1.0
         else:
             article = int(self.rng.integers(0, self.num_articles))
-            attempts = 0
-            while (customer, article) in self.positive_pairs and attempts < 20:
-                article = int(self.rng.integers(0, self.num_articles))
-                attempts += 1
             label = 0.0
         return torch.tensor(customer), torch.tensor(article), torch.tensor(label, dtype=torch.float32)
 
 
 def train(config: dict) -> dict:
     seed_everything(int(config["seed"]))
-    catalog = load_catalog(config["data_dir"])
+    catalog = load_catalog(config["data_dir"], config.get("max_transactions"))
     interactions = filter_interactions(
         catalog.transactions,
         int(config["min_customer_interactions"]),
@@ -77,6 +72,12 @@ def train(config: dict) -> dict:
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(config["learning_rate"]))
     criterion = nn.BCEWithLogitsLoss()
+    history = []
+    best_map = -1.0
+    best_metrics = {}
+    model_dir = Path(config["model_dir"])
+    model_dir.mkdir(parents=True, exist_ok=True)
+    checkpoint_path = model_dir / "best_model.pt"
 
     for epoch in range(1, int(config["epochs"]) + 1):
         model.train()
@@ -92,28 +93,68 @@ def train(config: dict) -> dict:
             optimizer.step()
             total_loss += loss.item() * labels.size(0)
         train_loss = total_loss / max(len(dataset), 1)
-        metrics = evaluate(model, valid_encoded, idx_to_article, int(config["top_k"]), device)
+        metrics = evaluate(
+            model,
+            valid_encoded,
+            idx_to_article,
+            int(config["top_k"]),
+            device,
+            int(config.get("eval_customer_limit", 0)) or None,
+        )
+        epoch_metrics = {"epoch": epoch, "train_loss": train_loss, **metrics}
+        history.append(epoch_metrics)
         print(f"epoch={epoch} train_loss={train_loss:.4f} recall@{config['top_k']}={metrics['recall_at_k']:.4f} map@{config['top_k']}={metrics['map_at_k']:.4f}")
 
-    model_dir = Path(config["model_dir"])
-    model_dir.mkdir(parents=True, exist_ok=True)
-    checkpoint_path = model_dir / "best_model.pt"
-    torch.save(
-        {
-            "model_state": model.state_dict(),
-            "customer_to_idx": customer_to_idx,
-            "article_to_idx": article_to_idx,
-            "embedding_dim": int(config["embedding_dim"]),
-        },
-        checkpoint_path,
-    )
-    metrics["checkpoint"] = str(checkpoint_path)
-    save_json(metrics, Path(config["report_dir"]) / "two_tower_metrics.json")
-    return metrics
+        if metrics["map_at_k"] > best_map:
+            best_map = metrics["map_at_k"]
+            best_metrics = epoch_metrics
+            torch.save(
+                {
+                    "model_state": model.state_dict(),
+                    "customer_to_idx": customer_to_idx,
+                    "article_to_idx": article_to_idx,
+                    "embedding_dim": int(config["embedding_dim"]),
+                    "model": "TwoTowerRecommender",
+                    "best_epoch": epoch,
+                    "best_map_at_k": best_map,
+                    "top_k": int(config["top_k"]),
+                },
+                checkpoint_path,
+            )
+
+    report = {
+        "model": "TwoTowerRecommender",
+        "objective": "implicit_feedback_ranking",
+        "epochs_configured": int(config["epochs"]),
+        "best_epoch": int(best_metrics.get("epoch", 0)),
+        "best_recall_at_k": float(best_metrics.get("recall_at_k", 0.0)),
+        "best_map_at_k": float(best_metrics.get("map_at_k", 0.0)),
+        "top_k": int(config["top_k"]),
+        "embedding_dim": int(config["embedding_dim"]),
+        "negative_samples": int(config["negative_samples"]),
+        "batch_size": int(config["batch_size"]),
+        "max_transactions": config.get("max_transactions"),
+        "customers_train": len(customer_to_idx),
+        "articles_train": len(article_to_idx),
+        "train_interactions": int(len(train_encoded)),
+        "valid_interactions": int(len(valid_encoded)),
+        "eval_customer_limit": config.get("eval_customer_limit"),
+        "history": history,
+        "checkpoint": str(checkpoint_path),
+    }
+    save_json(report, Path(config["report_dir"]) / "two_tower_metrics.json")
+    return report
 
 
 @torch.no_grad()
-def evaluate(model: TwoTowerRecommender, valid_encoded, idx_to_article: dict[int, str], top_k: int, device: torch.device) -> dict:
+def evaluate(
+    model: TwoTowerRecommender,
+    valid_encoded,
+    idx_to_article: dict[int, str],
+    top_k: int,
+    device: torch.device,
+    customer_limit: int | None = None,
+) -> dict:
     model.eval()
     relevant_by_customer: dict[int, set[str]] = defaultdict(set)
     for row in valid_encoded.itertuples(index=False):
@@ -121,7 +162,11 @@ def evaluate(model: TwoTowerRecommender, valid_encoded, idx_to_article: dict[int
 
     recalls = []
     maps = []
-    for customer_idx, relevant in relevant_by_customer.items():
+    evaluated_items = list(relevant_by_customer.items())
+    if customer_limit is not None:
+        evaluated_items = evaluated_items[:customer_limit]
+
+    for customer_idx, relevant in evaluated_items:
         scores = model.score_all_articles(customer_idx, device)
         top_indices = torch.topk(scores, k=min(top_k, scores.numel())).indices.cpu().tolist()
         recommended = [idx_to_article[idx] for idx in top_indices]
@@ -129,7 +174,8 @@ def evaluate(model: TwoTowerRecommender, valid_encoded, idx_to_article: dict[int
         maps.append(average_precision_at_k(recommended, relevant, top_k))
 
     return {
-        "customers_evaluated": len(relevant_by_customer),
+        "customers_evaluated": len(evaluated_items),
+        "customers_available": len(relevant_by_customer),
         "recall_at_k": sum(recalls) / max(len(recalls), 1),
         "map_at_k": sum(maps) / max(len(maps), 1),
         "top_k": top_k,
