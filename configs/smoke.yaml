@@ -6,10 +6,11 @@ min_customer_interactions: 2
 min_article_interactions: 1
 validation_days: 1
 embedding_dim: 32
-batch_size: 256
+batch_size: 1024
 epochs: 3
 learning_rate: 0.001
-negative_samples: 3
+temperature: 0.07
+use_amp: true
 top_k: 12
 eval_customer_limit: 500
 seed: 42

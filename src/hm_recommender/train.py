@@ -17,27 +17,15 @@ from hm_recommender.utils import describe_device, get_device, load_config, save_
 
 
 class InteractionDataset(Dataset):
-    def __init__(self, encoded, num_articles: int, negative_samples: int, seed: int) -> None:
+    def __init__(self, encoded) -> None:
         self.customers = encoded["customer_idx"].to_numpy(dtype=np.int64)
         self.articles = encoded["article_idx"].to_numpy(dtype=np.int64)
-        self.num_articles = num_articles
-        self.negative_samples = negative_samples
-        self.rng = np.random.default_rng(seed)
 
     def __len__(self) -> int:
-        return len(self.customers) * (1 + self.negative_samples)
+        return len(self.customers)
 
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-        positive_index = index // (1 + self.negative_samples)
-        is_positive = index % (1 + self.negative_samples) == 0
-        customer = int(self.customers[positive_index])
-        if is_positive:
-            article = int(self.articles[positive_index])
-            label = 1.0
-        else:
-            article = int(self.rng.integers(0, self.num_articles))
-            label = 0.0
-        return torch.tensor(customer), torch.tensor(article), torch.tensor(label, dtype=torch.float32)
+    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
+        return torch.tensor(int(self.customers[index])), torch.tensor(int(self.articles[index]))
 
 
 def train(config: dict) -> dict:
@@ -76,7 +64,7 @@ def train(config: dict) -> dict:
         embedding_dim=int(config["embedding_dim"]),
     ).to(device)
 
-    dataset = InteractionDataset(train_encoded, len(article_to_idx), int(config["negative_samples"]), int(config["seed"]))
+    dataset = InteractionDataset(train_encoded)
     loader = DataLoader(
         dataset,
         batch_size=int(config["batch_size"]),
@@ -85,7 +73,9 @@ def train(config: dict) -> dict:
         pin_memory=device.type == "cuda",
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(config["learning_rate"]))
-    criterion = nn.BCEWithLogitsLoss()
+    criterion = nn.CrossEntropyLoss()
+    scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda" and bool(config.get("use_amp", True)))
+    temperature = float(config.get("temperature", 0.07))
     history = []
     best_map = -1.0
     best_metrics = {}
@@ -96,16 +86,20 @@ def train(config: dict) -> dict:
     for epoch in range(1, int(config["epochs"]) + 1):
         model.train()
         total_loss = 0.0
-        for customers, articles, labels in tqdm(loader, desc=f"epoch {epoch}", leave=True):
+        progress = tqdm(loader, desc=f"epoch {epoch}", leave=True)
+        for customers, articles in progress:
             customers = customers.to(device, non_blocking=True)
             articles = articles.to(device, non_blocking=True)
-            labels = labels.to(device, non_blocking=True)
+            targets = torch.arange(customers.size(0), device=device)
             optimizer.zero_grad(set_to_none=True)
-            logits = model(customers, articles)
-            loss = criterion(logits, labels)
-            loss.backward()
-            optimizer.step()
-            total_loss += loss.item() * labels.size(0)
+            with torch.amp.autocast(device_type=device.type, enabled=device.type == "cuda" and bool(config.get("use_amp", True))):
+                logits = model.in_batch_logits(customers, articles, temperature)
+                loss = criterion(logits, targets)
+            scaler.scale(loss).backward()
+            scaler.step(optimizer)
+            scaler.update()
+            total_loss += loss.item() * customers.size(0)
+            progress.set_postfix(loss=f"{loss.item():.4f}")
         train_loss = total_loss / max(len(dataset), 1)
         metrics = evaluate(
             model,
@@ -145,7 +139,8 @@ def train(config: dict) -> dict:
         "best_map_at_k": float(best_metrics.get("map_at_k", 0.0)),
         "top_k": int(config["top_k"]),
         "embedding_dim": int(config["embedding_dim"]),
-        "negative_samples": int(config["negative_samples"]),
+        "loss": "in_batch_softmax",
+        "temperature": temperature,
         "batch_size": int(config["batch_size"]),
         "max_transactions": config.get("max_transactions"),
         "customers_train": len(customer_to_idx),

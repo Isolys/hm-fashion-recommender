@@ -2,7 +2,7 @@
 
 ## Overview
 
-GPU-ready recommendation system for fashion e-commerce using the H&M Personalized Fashion Recommendations dataset. The project implements a retrieval-style recommender over implicit purchase feedback and includes data validation, baseline evaluation, model training, ranking metrics, and inference for a single customer.
+GPU-ready recommendation system for fashion e-commerce using the H&M Personalized Fashion Recommendations dataset. The project implements a retrieval-style recommender over implicit purchase feedback and includes data validation, baseline evaluation, modern in-batch negative training, ranking metrics, and inference for a single customer.
 
 ## Problem
 
@@ -42,7 +42,7 @@ Implementation:
 src/hm_recommender/model.py
 ```
 
-Training uses positive purchase events and sampled negative article interactions. Validation is time-based to avoid future-data leakage. The popularity baseline is kept as a reference point for the neural model.
+Training uses positive purchase events with in-batch negatives and a softmax retrieval objective. Validation is time-based to avoid future-data leakage. The popularity baseline is kept as a reference point for the neural model.
 
 ## Metrics
 
@@ -180,7 +180,7 @@ nvidia-smi -l 1
 
 ## Обзор
 
-GPU-ready рекомендательная система для fashion e-commerce на датасете H&M Personalized Fashion Recommendations. Проект реализует retrieval recommender на implicit feedback из истории покупок и включает проверку данных, baseline, обучение модели, ranking-метрики и инференс для одного клиента.
+GPU-ready рекомендательная система для fashion e-commerce на датасете H&M Personalized Fashion Recommendations. Проект реализует retrieval recommender на implicit feedback из истории покупок и включает проверку данных, baseline, современное обучение с in-batch negatives, ranking-метрики и инференс для одного клиента.
 
 ## Задача
 
@@ -220,7 +220,7 @@ score       -> dot(customer_embedding, article_embedding) + bias terms
 src/hm_recommender/model.py
 ```
 
-Покупки используются как positive interactions, negative interactions сэмплируются из товаров. Валидация делается по времени, чтобы не допускать утечки будущих транзакций. Popularity baseline используется как контрольная точка для сравнения.
+Покупки используются как positive interactions, а товары внутри batch используются как in-batch negatives через softmax retrieval objective. Валидация делается по времени, чтобы не допускать утечки будущих транзакций. Popularity baseline используется как контрольная точка для сравнения.
 
 ## Метрики
 
