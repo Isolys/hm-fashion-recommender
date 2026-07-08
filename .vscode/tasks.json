@@ -1,0 +1,45 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Train H&M Recommender Full",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\train.ps1",
+        "-Mode",
+        "default"
+      ],
+      "group": "build",
+      "problemMatcher": []
+    },
+    {
+      "label": "Train H&M Recommender Smoke",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        "${workspaceFolder}\\scripts\\train.ps1",
+        "-Mode",
+        "smoke"
+      ],
+      "group": "test",
+      "problemMatcher": []
+    },
+    {
+      "label": "Watch GPU",
+      "type": "shell",
+      "command": "nvidia-smi",
+      "args": [
+        "-l",
+        "1"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}

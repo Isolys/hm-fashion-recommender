@@ -85,11 +85,17 @@ Raw data, model checkpoints, and reports are intentionally excluded from Git.
 
 ## Training
 
-Full training from the workspace root:
+Install dependencies:
 
 ```powershell
-cd E:\vs\script
-powershell -ExecutionPolicy Bypass -File .\scripts\train-hm.ps1 -Mode default
+python -m pip install -r requirements.txt
+python -m pip install --no-build-isolation -e .
+```
+
+Full training:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\train.ps1 -Mode default
 ```
 
 VS Code task:
@@ -101,15 +107,13 @@ Ctrl + Shift + P -> Tasks: Run Task -> Train H&M Recommender Full
 Smoke test:
 
 ```powershell
-cd E:\vs\script
-powershell -ExecutionPolicy Bypass -File .\scripts\train-hm.ps1 -Mode smoke
+powershell -ExecutionPolicy Bypass -File .\scripts\train.ps1 -Mode smoke
 ```
 
 ## Inference
 
 ```powershell
-cd E:\vs\script\projects\hm-fashion-recommender
-..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
+python -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
 ```
 
 ## Artifacts
@@ -154,15 +158,13 @@ Training device: cuda: NVIDIA GeForce RTX 5070 Ti
 GPU utilization:
 
 ```powershell
-cd E:\vs\script
-.\scripts\watch-gpu.ps1
+nvidia-smi -l 1
 ```
 
 ## Tests
 
 ```powershell
-cd E:\vs\script\projects\hm-fashion-recommender
-..\..\tools\python\3.12-portable\python.exe -m pytest
+python -m pytest
 ```
 
 ## Project Layout
@@ -261,8 +263,7 @@ Raw-данные, checkpoints и reports не хранятся в Git.
 Full training:
 
 ```powershell
-cd E:\vs\script
-powershell -ExecutionPolicy Bypass -File .\scripts\train-hm.ps1 -Mode default
+powershell -ExecutionPolicy Bypass -File .\scripts\train.ps1 -Mode default
 ```
 
 Через VS Code:
@@ -274,8 +275,7 @@ Ctrl + Shift + P -> Tasks: Run Task -> Train H&M Recommender Full
 ## Инференс
 
 ```powershell
-cd E:\vs\script\projects\hm-fashion-recommender
-..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
+python -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
 ```
 
 ## Артефакты
@@ -291,6 +291,5 @@ reports/full/top_products.csv
 ## Мониторинг GPU
 
 ```powershell
-cd E:\vs\script
-.\scripts\watch-gpu.ps1
+nvidia-smi -l 1
 ```
