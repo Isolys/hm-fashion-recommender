@@ -24,8 +24,8 @@ class InteractionDataset(Dataset):
     def __len__(self) -> int:
         return len(self.customers)
 
-    def __getitem__(self, index: int) -> tuple[torch.Tensor, torch.Tensor]:
-        return torch.tensor(int(self.customers[index])), torch.tensor(int(self.articles[index]))
+    def __getitem__(self, index: int) -> tuple[int, int]:
+        return int(self.customers[index]), int(self.articles[index])
 
 
 def train(config: dict) -> dict:
@@ -65,12 +65,20 @@ def train(config: dict) -> dict:
     ).to(device)
 
     dataset = InteractionDataset(train_encoded)
+    num_workers = int(config["num_workers"])
+    loader_kwargs = {}
+    if num_workers > 0:
+        loader_kwargs = {
+            "persistent_workers": True,
+            "prefetch_factor": int(config.get("prefetch_factor", 4)),
+        }
     loader = DataLoader(
         dataset,
         batch_size=int(config["batch_size"]),
         shuffle=True,
-        num_workers=int(config["num_workers"]),
+        num_workers=num_workers,
         pin_memory=device.type == "cuda",
+        **loader_kwargs,
     )
     optimizer = torch.optim.AdamW(model.parameters(), lr=float(config["learning_rate"]))
     criterion = nn.CrossEntropyLoss()
