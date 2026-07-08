@@ -32,7 +32,7 @@ The model is a two-tower neural recommender:
 
 ```text
 customer_id -> customer embedding
-article_id  -> article embedding
+article_id + article metadata -> article tower embedding
 score       -> dot(customer_embedding, article_embedding) + bias terms
 ```
 
@@ -42,7 +42,7 @@ Implementation:
 src/hm_recommender/model.py
 ```
 
-Training uses positive purchase events with in-batch negatives and a softmax retrieval objective. Validation is time-based to avoid future-data leakage. The popularity baseline is kept as a reference point for the neural model.
+Training uses positive purchase events with in-batch negatives and a softmax retrieval objective. The article tower combines item-id embeddings with catalog metadata such as product type, product group, color, section, department, and garment group. Validation is time-based to avoid future-data leakage. Final ranking blends neural retrieval scores with recent popularity to capture fashion trend dynamics.
 
 ## Metrics
 

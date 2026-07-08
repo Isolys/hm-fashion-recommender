@@ -22,11 +22,16 @@ def recommend(checkpoint_path: str | Path, customer_id: str, top_k: int) -> list
         len(customer_to_idx),
         len(article_to_idx),
         int(checkpoint["embedding_dim"]),
+        checkpoint.get("article_feature_cardinalities"),
     ).to(device)
     model.load_state_dict(checkpoint["model_state"])
     model.eval()
 
-    scores = model.score_all_articles(int(customer_to_idx[customer_id]), device)
+    article_features = checkpoint.get("article_features")
+    if article_features is not None:
+        article_features = {name: values.to(device) for name, values in article_features.items()}
+
+    scores = model.score_all_articles(int(customer_to_idx[customer_id]), device, article_features)
     popularity_scores = checkpoint.get("popularity_scores")
     popularity_weight = float(checkpoint.get("popularity_weight", 0.0))
     if popularity_scores is not None and popularity_weight > 0:

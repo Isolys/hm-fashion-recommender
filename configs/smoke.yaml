@@ -13,6 +13,12 @@ temperature: 0.07
 use_amp: true
 popularity_weight: 0.7
 popularity_days: 3
+article_feature_columns:
+  - product_type_no
+  - product_group_name
+  - colour_group_code
+  - department_no
+  - garment_group_no
 top_k: 12
 eval_customer_limit: 500
 seed: 42

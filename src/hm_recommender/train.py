@@ -54,6 +54,11 @@ def train(config: dict) -> dict:
         article_to_idx,
         int(config.get("popularity_days", 14)),
     )
+    article_features, article_feature_cardinalities = build_article_features(
+        catalog.articles,
+        article_to_idx,
+        list(config.get("article_feature_columns", [])),
+    )
     train_encoded = encode_interactions(train_frame, customer_to_idx, article_to_idx)
     valid_encoded = encode_interactions(valid_frame, customer_to_idx, article_to_idx)
     print(
@@ -67,6 +72,7 @@ def train(config: dict) -> dict:
         num_customers=len(customer_to_idx),
         num_articles=len(article_to_idx),
         embedding_dim=int(config["embedding_dim"]),
+        article_feature_cardinalities=article_feature_cardinalities,
     ).to(device)
 
     dataset = InteractionDataset(train_encoded)
@@ -91,6 +97,7 @@ def train(config: dict) -> dict:
     temperature = float(config.get("temperature", 0.07))
     popularity_weight = float(config.get("popularity_weight", 0.0))
     popularity_scores = popularity_scores.to(device)
+    article_features = {name: values.to(device) for name, values in article_features.items()}
     history = []
     best_map = -1.0
     best_metrics = {}
@@ -108,7 +115,7 @@ def train(config: dict) -> dict:
             targets = torch.arange(customers.size(0), device=device)
             optimizer.zero_grad(set_to_none=True)
             with torch.amp.autocast(device_type=device.type, enabled=device.type == "cuda" and bool(config.get("use_amp", True))):
-                logits = model.in_batch_logits(customers, articles, temperature)
+                logits = model.in_batch_logits(customers, articles, temperature, article_features)
                 loss = criterion(logits, targets)
             scaler.scale(loss).backward()
             scaler.step(optimizer)
@@ -125,6 +132,7 @@ def train(config: dict) -> dict:
             int(config.get("eval_customer_limit", 0)) or None,
             popularity_scores,
             popularity_weight,
+            article_features,
         )
         epoch_metrics = {"epoch": epoch, "train_loss": train_loss, **metrics}
         history.append(epoch_metrics)
@@ -140,6 +148,8 @@ def train(config: dict) -> dict:
                     "article_to_idx": article_to_idx,
                     "embedding_dim": int(config["embedding_dim"]),
                     "model": "TwoTowerRecommender",
+                    "article_feature_cardinalities": article_feature_cardinalities,
+                    "article_features": {name: values.cpu() for name, values in article_features.items()},
                     "best_epoch": epoch,
                     "best_map_at_k": best_map,
                     "top_k": int(config["top_k"]),
@@ -158,6 +168,7 @@ def train(config: dict) -> dict:
         "best_map_at_k": float(best_metrics.get("map_at_k", 0.0)),
         "top_k": int(config["top_k"]),
         "embedding_dim": int(config["embedding_dim"]),
+        "article_feature_columns": list(article_feature_cardinalities.keys()),
         "loss": "in_batch_softmax",
         "temperature": temperature,
         "popularity_weight": popularity_weight,
@@ -200,6 +211,32 @@ def build_popularity_scores(train_frame, article_to_idx: dict[str, int], popular
     return torch.from_numpy(scores)
 
 
+def build_article_features(articles, article_to_idx: dict[str, int], feature_columns: list[str]) -> tuple[dict[str, torch.Tensor], dict[str, int]]:
+    features: dict[str, torch.Tensor] = {}
+    cardinalities: dict[str, int] = {}
+    if not feature_columns:
+        return features, cardinalities
+
+    article_table = articles.copy()
+    article_table["article_id"] = article_table["article_id"].astype(str).str.zfill(10)
+    article_table = article_table.drop_duplicates("article_id").set_index("article_id")
+
+    idx_to_article = {idx: article_id for article_id, idx in article_to_idx.items()}
+    ordered_article_ids = [idx_to_article[idx] for idx in range(len(idx_to_article))]
+    aligned = article_table.reindex(ordered_article_ids)
+
+    for column in feature_columns:
+        if column not in aligned.columns:
+            continue
+        values = aligned[column].fillna("__missing__").astype(str)
+        codes, uniques = values.factorize(sort=True)
+        feature_ids = torch.from_numpy((codes + 1).astype(np.int64))
+        features[column] = feature_ids
+        cardinalities[column] = int(len(uniques) + 1)
+
+    return features, cardinalities
+
+
 @torch.no_grad()
 def evaluate(
     model: TwoTowerRecommender,
@@ -210,6 +247,7 @@ def evaluate(
     customer_limit: int | None = None,
     popularity_scores: torch.Tensor | None = None,
     popularity_weight: float = 0.0,
+    article_features: dict[str, torch.Tensor] | None = None,
 ) -> dict:
     model.eval()
     relevant_by_customer: dict[int, set[str]] = defaultdict(set)
@@ -223,7 +261,7 @@ def evaluate(
         evaluated_items = evaluated_items[:customer_limit]
 
     for customer_idx, relevant in evaluated_items:
-        scores = model.score_all_articles(customer_idx, device)
+        scores = model.score_all_articles(customer_idx, device, article_features)
         if popularity_scores is not None and popularity_weight > 0:
             scores = scores + popularity_weight * popularity_scores
         top_indices = torch.topk(scores, k=min(top_k, scores.numel())).indices.cpu().tolist()
