@@ -42,20 +42,34 @@ class InteractionDataset(Dataset):
 
 def train(config: dict) -> dict:
     seed_everything(int(config["seed"]))
+    print("Loading catalog...", flush=True)
     catalog = load_catalog(config["data_dir"], config.get("max_transactions"))
+    print(
+        f"Loaded: transactions={len(catalog.transactions):,}, customers={len(catalog.customers):,}, articles={len(catalog.articles):,}",
+        flush=True,
+    )
+    print("Filtering interactions...", flush=True)
     interactions = filter_interactions(
         catalog.transactions,
         int(config["min_customer_interactions"]),
         int(config["min_article_interactions"]),
     )
+    print(f"Filtered interactions: {len(interactions):,}", flush=True)
+    print("Building time-based validation split...", flush=True)
     train_frame, valid_frame = time_split(interactions, int(config["validation_days"]))
+    print(f"Split: train={len(train_frame):,}, validation={len(valid_frame):,}", flush=True)
+    print("Encoding customer and article ids...", flush=True)
     customer_to_idx, article_to_idx = build_id_maps(train_frame)
     idx_to_article = {idx: article_id for article_id, idx in article_to_idx.items()}
     train_encoded = encode_interactions(train_frame, customer_to_idx, article_to_idx)
     valid_encoded = encode_interactions(valid_frame, customer_to_idx, article_to_idx)
+    print(
+        f"Encoded: customers={len(customer_to_idx):,}, articles={len(article_to_idx):,}, train_interactions={len(train_encoded):,}, valid_interactions={len(valid_encoded):,}",
+        flush=True,
+    )
 
     device = get_device()
-    print(f"Training device: {describe_device(device)}")
+    print(f"Training device: {describe_device(device)}", flush=True)
     model = TwoTowerRecommender(
         num_customers=len(customer_to_idx),
         num_articles=len(article_to_idx),
@@ -103,7 +117,7 @@ def train(config: dict) -> dict:
         )
         epoch_metrics = {"epoch": epoch, "train_loss": train_loss, **metrics}
         history.append(epoch_metrics)
-        print(f"epoch={epoch} train_loss={train_loss:.4f} recall@{config['top_k']}={metrics['recall_at_k']:.4f} map@{config['top_k']}={metrics['map_at_k']:.4f}")
+        print(f"epoch={epoch} train_loss={train_loss:.4f} recall@{config['top_k']}={metrics['recall_at_k']:.4f} map@{config['top_k']}={metrics['map_at_k']:.4f}", flush=True)
 
         if metrics["map_at_k"] > best_map:
             best_map = metrics["map_at_k"]
