@@ -176,3 +176,121 @@ hm-fashion-recommender/
   src/hm_recommender/
   tests/
 ```
+
+---
+
+## Русская Версия
+
+GPU-ускоренная рекомендательная система для fashion e-commerce на датасете H&M Personalized Fashion Recommendations. Проект обучает metadata-aware two-tower retrieval model для implicit-feedback ranking и сравнивает результат с popularity baseline.
+
+## Ключевые Детали
+
+| Область | Реализация |
+| --- | --- |
+| Задача | Персональные top-K рекомендации товаров |
+| Модель | Metadata-aware two-tower neural recommender |
+| Обучение | In-batch softmax retrieval objective |
+| Признаки | Customer ID, article ID, metadata товара, recent popularity |
+| Валидация | Time-based holdout |
+| Устройство | CUDA training на NVIDIA GPU |
+| Метрики | Recall@12, MAP@12 |
+
+## Результаты
+
+Валидация на полном датасете с time-based split:
+
+| Модель | Recall@12 | MAP@12 |
+| --- | ---: | ---: |
+| Popularity baseline | 0.0090 | 0.0038 |
+| Two-Tower + metadata + recency blend | **0.0402** | **0.0153** |
+
+Модель улучшает popularity baseline примерно в **4 раза** по Recall@12 и MAP@12.
+
+## Архитектура
+
+```text
+customer_id
+    -> customer embedding
+
+article_id + catalog metadata
+    -> article ID embedding
+    -> product/category/color/section embeddings
+    -> metadata-aware article tower
+
+ranking score
+    -> dot(customer_embedding, article_embedding)
+    -> article/customer bias terms
+    -> recent popularity blend
+```
+
+Используемые признаки товаров:
+
+```text
+product_type_no
+product_group_name
+graphical_appearance_no
+colour_group_code
+perceived_colour_value_id
+perceived_colour_master_id
+department_no
+index_group_no
+section_no
+garment_group_no
+```
+
+## Данные
+
+Источник:
+
+```text
+https://www.kaggle.com/competitions/h-and-m-personalized-fashion-recommendations/data
+```
+
+Ожидаемые локальные файлы:
+
+```text
+data/raw/transactions_train.csv
+data/raw/articles.csv
+data/raw/customers.csv
+```
+
+Raw-данные, checkpoints и reports не хранятся в Git.
+
+## Запуск Обучения
+
+Full training:
+
+```powershell
+cd E:\vs\script
+powershell -ExecutionPolicy Bypass -File .\scripts\train-hm.ps1 -Mode default
+```
+
+Через VS Code:
+
+```text
+Ctrl + Shift + P -> Tasks: Run Task -> Train H&M Recommender Full
+```
+
+## Инференс
+
+```powershell
+cd E:\vs\script\projects\hm-fashion-recommender
+..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
+```
+
+## Артефакты
+
+```text
+models/full/best_model.pt
+reports/full/eda_summary.json
+reports/full/popularity_baseline.json
+reports/full/two_tower_metrics.json
+reports/full/top_products.csv
+```
+
+## Мониторинг GPU
+
+```powershell
+cd E:\vs\script
+.\scripts\watch-gpu.ps1
+```
