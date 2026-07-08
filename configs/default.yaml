@@ -1,6 +1,6 @@
 data_dir: data/raw
-model_dir: models
-report_dir: reports
+model_dir: models/full
+report_dir: reports/full
 min_customer_interactions: 5
 min_article_interactions: 5
 validation_days: 21
@@ -10,6 +10,8 @@ epochs: 5
 learning_rate: 0.001
 temperature: 0.07
 use_amp: true
+popularity_weight: 0.7
+popularity_days: 14
 top_k: 12
 eval_customer_limit: 5000
 seed: 42

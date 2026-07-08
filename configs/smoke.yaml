@@ -1,6 +1,6 @@
 data_dir: data/raw
-model_dir: models
-report_dir: reports
+model_dir: models/smoke
+report_dir: reports/smoke
 max_transactions: 200000
 min_customer_interactions: 2
 min_article_interactions: 1
@@ -11,6 +11,8 @@ epochs: 3
 learning_rate: 0.001
 temperature: 0.07
 use_amp: true
+popularity_weight: 0.7
+popularity_days: 3
 top_k: 12
 eval_customer_limit: 500
 seed: 42

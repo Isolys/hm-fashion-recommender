@@ -27,6 +27,10 @@ def recommend(checkpoint_path: str | Path, customer_id: str, top_k: int) -> list
     model.eval()
 
     scores = model.score_all_articles(int(customer_to_idx[customer_id]), device)
+    popularity_scores = checkpoint.get("popularity_scores")
+    popularity_weight = float(checkpoint.get("popularity_weight", 0.0))
+    if popularity_scores is not None and popularity_weight > 0:
+        scores = scores + popularity_weight * popularity_scores.to(device)
     top_indices = torch.topk(scores, k=min(top_k, scores.numel())).indices.cpu().tolist()
     return [idx_to_article[idx] for idx in top_indices]
 
@@ -42,4 +46,3 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
-

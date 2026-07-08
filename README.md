@@ -56,7 +56,7 @@ MAP@K
 Training writes the full metric history to:
 
 ```text
-reports/two_tower_metrics.json
+reports/full/two_tower_metrics.json
 ```
 
 The report includes the model name, best epoch, configured epochs, train/validation interaction counts, Recall@K, MAP@K, and per-epoch history.
@@ -141,17 +141,17 @@ Model training:
 Inference:
 
 ```powershell
-..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/best_model.pt --customer-id <customer_id> --top-k 12
+..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
 ```
 
 ## Outputs
 
 ```text
-models/best_model.pt
-reports/eda_summary.json
-reports/top_products.csv
-reports/popularity_baseline.json
-reports/two_tower_metrics.json
+models/full/best_model.pt
+reports/full/eda_summary.json
+reports/full/top_products.csv
+reports/full/popularity_baseline.json
+reports/full/two_tower_metrics.json
 ```
 
 ## GPU Monitoring
@@ -234,7 +234,7 @@ MAP@K
 История обучения сохраняется в:
 
 ```text
-reports/two_tower_metrics.json
+reports/full/two_tower_metrics.json
 ```
 
 В отчете есть название модели, лучшая эпоха, количество эпох из конфига, train/validation interaction counts, Recall@K, MAP@K и история по эпохам.
@@ -319,17 +319,17 @@ Popularity baseline:
 Инференс:
 
 ```powershell
-..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/best_model.pt --customer-id <customer_id> --top-k 12
+..\..\tools\python\3.12-portable\python.exe -m hm_recommender.recommend --checkpoint models/full/best_model.pt --customer-id <customer_id> --top-k 12
 ```
 
 ## Артефакты
 
 ```text
-models/best_model.pt
+models/full/best_model.pt
 reports/eda_summary.json
 reports/top_products.csv
 reports/popularity_baseline.json
-reports/two_tower_metrics.json
+reports/full/two_tower_metrics.json
 ```
 
 ## GPU мониторинг

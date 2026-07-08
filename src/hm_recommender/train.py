@@ -49,6 +49,11 @@ def train(config: dict) -> dict:
     print("Encoding customer and article ids...", flush=True)
     customer_to_idx, article_to_idx = build_id_maps(train_frame)
     idx_to_article = {idx: article_id for article_id, idx in article_to_idx.items()}
+    popularity_scores = build_popularity_scores(
+        train_frame,
+        article_to_idx,
+        int(config.get("popularity_days", 14)),
+    )
     train_encoded = encode_interactions(train_frame, customer_to_idx, article_to_idx)
     valid_encoded = encode_interactions(valid_frame, customer_to_idx, article_to_idx)
     print(
@@ -84,6 +89,8 @@ def train(config: dict) -> dict:
     criterion = nn.CrossEntropyLoss()
     scaler = torch.amp.GradScaler("cuda", enabled=device.type == "cuda" and bool(config.get("use_amp", True)))
     temperature = float(config.get("temperature", 0.07))
+    popularity_weight = float(config.get("popularity_weight", 0.0))
+    popularity_scores = popularity_scores.to(device)
     history = []
     best_map = -1.0
     best_metrics = {}
@@ -116,6 +123,8 @@ def train(config: dict) -> dict:
             int(config["top_k"]),
             device,
             int(config.get("eval_customer_limit", 0)) or None,
+            popularity_scores,
+            popularity_weight,
         )
         epoch_metrics = {"epoch": epoch, "train_loss": train_loss, **metrics}
         history.append(epoch_metrics)
@@ -134,6 +143,8 @@ def train(config: dict) -> dict:
                     "best_epoch": epoch,
                     "best_map_at_k": best_map,
                     "top_k": int(config["top_k"]),
+                    "popularity_scores": popularity_scores.cpu(),
+                    "popularity_weight": popularity_weight,
                 },
                 checkpoint_path,
             )
@@ -149,6 +160,8 @@ def train(config: dict) -> dict:
         "embedding_dim": int(config["embedding_dim"]),
         "loss": "in_batch_softmax",
         "temperature": temperature,
+        "popularity_weight": popularity_weight,
+        "popularity_days": int(config.get("popularity_days", 14)),
         "batch_size": int(config["batch_size"]),
         "max_transactions": config.get("max_transactions"),
         "customers_train": len(customer_to_idx),
@@ -163,6 +176,30 @@ def train(config: dict) -> dict:
     return report
 
 
+def build_popularity_scores(train_frame, article_to_idx: dict[str, int], popularity_days: int) -> torch.Tensor:
+    if train_frame.empty:
+        return torch.zeros(len(article_to_idx), dtype=torch.float32)
+
+    recent_frame = train_frame
+    if popularity_days > 0:
+        cutoff = train_frame["t_dat"].max() - np.timedelta64(popularity_days, "D")
+        recent_frame = train_frame[train_frame["t_dat"] >= cutoff]
+        if recent_frame.empty:
+            recent_frame = train_frame
+
+    counts = recent_frame["article_id"].value_counts()
+    scores = np.zeros(len(article_to_idx), dtype=np.float32)
+    for article_id, count in counts.items():
+        article_idx = article_to_idx.get(article_id)
+        if article_idx is not None:
+            scores[article_idx] = np.log1p(float(count))
+
+    max_score = float(scores.max())
+    if max_score > 0:
+        scores = scores / max_score
+    return torch.from_numpy(scores)
+
+
 @torch.no_grad()
 def evaluate(
     model: TwoTowerRecommender,
@@ -171,6 +208,8 @@ def evaluate(
     top_k: int,
     device: torch.device,
     customer_limit: int | None = None,
+    popularity_scores: torch.Tensor | None = None,
+    popularity_weight: float = 0.0,
 ) -> dict:
     model.eval()
     relevant_by_customer: dict[int, set[str]] = defaultdict(set)
@@ -185,6 +224,8 @@ def evaluate(
 
     for customer_idx, relevant in evaluated_items:
         scores = model.score_all_articles(customer_idx, device)
+        if popularity_scores is not None and popularity_weight > 0:
+            scores = scores + popularity_weight * popularity_scores
         top_indices = torch.topk(scores, k=min(top_k, scores.numel())).indices.cpu().tolist()
         recommended = [idx_to_article[idx] for idx in top_indices]
         recalls.append(recall_at_k(recommended, relevant, top_k))
